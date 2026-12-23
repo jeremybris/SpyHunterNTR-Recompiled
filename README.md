@@ -84,6 +84,8 @@ The game is then `out\build\release\SpyHunterNTR.exe`, which reads it from `asse
 - `src/game/recomp_menu.cpp`: the Recomp pages, built with the game's own menu functions.
 - `sdk/runtime/app` and `sdk/runtime/gpu/backend_common.cpp`: HDR output's white and peak as settings. `tools/hdrmeter.cpp`
   measures what the window sends to the display.
+- `sdk/runtime/gpu/shader_builds.cpp`: compiled shaders are kept in `shadercache`, so an effect is compiled once and not at
+  every start. A gap between two frames over 60 ms is a "Hitch" line in `logs\spyhunterntr.log`, with its cause.
 - `sdk` is the upstream commit named in `sdk/UPSTREAM_COMMIT` plus the local changes of the MX Unleashed port, marked "local change".
 
 ## Test tools

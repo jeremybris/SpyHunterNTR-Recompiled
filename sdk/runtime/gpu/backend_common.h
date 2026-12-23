@@ -71,6 +71,10 @@ struct Perf {
 };
 
 extern Perf g_perf;
+// local change (SpyHunter port): every present, from the render thread. A gap between two shown frames a player can see
+// goes into the log with what the time went to. building: pipelines on the build threads. XBE_FRAMES=<file> writes
+// every frame there.
+void NoteFrame(bool shown, size_t building);
 struct PerfScope {
     double& acc;
     bool on = diag::Perf();

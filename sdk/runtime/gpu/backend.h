@@ -92,4 +92,6 @@ inline std::atomic<uint64_t> g_perf_sync_late{0}, g_perf_sync_block{0};  // read
 // F3: save the next frame, every draw and target; stays set while the title presents nothing
 inline std::atomic<bool> g_capture{false};
 
+void NoteTitleFrame();  // every swap, from the title's thread, for the hitch lines in the log (backend_common.cpp)
+
 }  // namespace gpu

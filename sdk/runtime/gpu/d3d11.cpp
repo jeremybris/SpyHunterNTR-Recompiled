@@ -484,6 +484,7 @@ private:
     // async shaders: a draw whose shaders are on the build threads is skipped until they are back
     std::unordered_set<uint64_t> building_;  // by programs_' key
     bool unfinished_ = false;                // this frame skipped a draw
+    std::chrono::steady_clock::duration build_wait_ = kBuildWait;  // left of this frame's
     std::chrono::steady_clock::time_point shown_t_{};  // the last frame shown
     std::unordered_map<uint64_t, States> states_;     // by StateKey
     std::unordered_map<uint64_t, Samplers> samplers_;
@@ -1568,14 +1569,18 @@ const Program* D3D11Backend::EnsureProgram(const PsoKey& k, bool wait) {
     if (it != programs_.end()) return &it->second;
     bool async = app::Get().async_shaders && !wait && !cap_.file;
     if (async && (!shaders_.Ready(k.vs) || !shaders_.Ready(k.ps))) {
-        unfinished_ = true;
-        if (!building_.insert(key).second) return nullptr;
-        PostBuild([this, vh = k.vs, ph = k.ps] {
-            shaders_.Code(vh);
-            shaders_.Code(ph);
-        });
-        return nullptr;
+        if (building_.insert(key).second) {
+            PostBuild([this, vh = k.vs, ph = k.ps] {
+                shaders_.Code(vh);
+                shaders_.Code(ph);
+            });
+        }
+        if (!shaders_.Wait(k.vs, k.ps, build_wait_)) {
+            unfinished_ = true;
+            return nullptr;
+        }
     }
+    building_.erase(key);
     PerfScope perf_compile{g_perf.compile};
     g_perf.psos++;
     Program& p = programs_[key];
@@ -2436,6 +2441,7 @@ void D3D11Backend::Present(const Surface& front) {
     auto now = std::chrono::steady_clock::now();
     bool hold = unfinished_ && now - shown_t_ < kHoldMax;
     unfinished_ = false;
+    build_wait_ = kBuildWait;
     if (!hold) {
         bool vsync = app::Get().vsync;
         auto perf_swap = PerfClock::now();
@@ -2443,6 +2449,7 @@ void D3D11Backend::Present(const Surface& front) {
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;
     }
+    NoteFrame(!hold, building_.size());
     // a flip model present unbinds the back buffer
     bound_rt_ = bound_ds_ = nullptr;
 

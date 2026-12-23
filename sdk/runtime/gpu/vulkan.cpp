@@ -712,6 +712,7 @@ private:
     void BuildPipelineKey(const State& s, const Assembled& a, uint64_t vh, uint64_t ph, PsoKey& k);
     VkPipeline EnsurePipeline(const PsoKey& k, bool wait);
     void PostPipeline(const PsoKey& k, uint64_t hash);
+    bool WaitForPipeline(uint64_t hash);
     void TakeBuiltPipelines();
     VkPipeline CreatePipeline(const PsoKey& k);
     VkShaderModule EnsurePointShader(bool sprite);
@@ -860,7 +861,7 @@ private:
     bool ramp_dirty_ = false;
     bool gamma_ = false;
 
-    ShaderBuilds shaders_{CompileSpirv};
+    ShaderBuilds shaders_{CompileSpirv, L"spirv"};
     std::unordered_map<uint64_t, uint64_t> shader_src_;  // vertex and pixel program keys to source hash
     std::unordered_map<uint64_t, VkShaderModule> modules_;  // by source hash, under modules_lock_
     std::mutex modules_lock_;
@@ -870,6 +871,8 @@ private:
     std::mutex built_lock_;
     std::vector<std::pair<uint64_t, VkPipeline>> built_;  // under built_lock_
     std::atomic<bool> built_ready_{false};
+    std::condition_variable built_wake_;
+    std::chrono::steady_clock::duration build_wait_ = kBuildWait;  // left of this frame's
     bool unfinished_ = false;  // this frame skipped a draw
     std::chrono::steady_clock::time_point shown_t_{};  // the last frame shown
     std::unordered_map<uint64_t, VkPipeline> pass_pipelines_;  // null when a pass's shaders failed
@@ -2619,6 +2622,11 @@ VkPipeline VulkanBackend::EnsurePipeline(const PsoKey& k, bool wait) {
     if (it != pipelines_.end()) return it->second;
     if (app::Get().async_shaders && !wait && !cap_.file) {
         PostPipeline(k, h);
+        if (WaitForPipeline(h)) {
+            TakeBuiltPipelines();
+            return pipelines_[h];
+        }
+        unfinished_ = true;
         return VK_NULL_HANDLE;
     }
     PerfScope perf_compile{g_perf.compile};
@@ -2627,14 +2635,25 @@ VkPipeline VulkanBackend::EnsurePipeline(const PsoKey& k, bool wait) {
 }
 
 void VulkanBackend::PostPipeline(const PsoKey& k, uint64_t hash) {
-    unfinished_ = true;
     if (!building_.insert(hash).second) return;
     PostBuild([this, k, hash] {
         VkPipeline p = CreatePipeline(k);
         std::lock_guard lock(built_lock_);
         built_.emplace_back(hash, p);
         built_ready_ = true;
+        built_wake_.notify_all();
     });
+}
+
+// local change (SpyHunter port): a new pipeline is waited for as long as the frame can spare; false when it cannot
+bool VulkanBackend::WaitForPipeline(uint64_t hash) {
+    auto start = std::chrono::steady_clock::now();
+    std::unique_lock lock(built_lock_);
+    bool done = built_wake_.wait_for(lock, build_wait_, [&] {
+        return std::any_of(built_.begin(), built_.end(), [&](const auto& b) { return b.first == hash; });
+    });
+    build_wait_ = std::max(build_wait_ - (std::chrono::steady_clock::now() - start), std::chrono::steady_clock::duration::zero());
+    return done;
 }
 
 void VulkanBackend::TakeBuiltPipelines() {
@@ -3609,6 +3628,7 @@ void VulkanBackend::Present(const Surface& front) {
     auto now = std::chrono::steady_clock::now();
     bool hold = unfinished_ && now - shown_t_ < kHoldMax;
     unfinished_ = false;
+    build_wait_ = kBuildWait;
     auto perf_swap = PerfClock::now();
     bool show = !hold && !minimized_ && swapchain_ && Acquire(f.acquired, index);
     g_perf.swap += PerfMs(perf_swap);
@@ -3617,6 +3637,7 @@ void VulkanBackend::Present(const Surface& front) {
     Presenting p{f.acquired, show ? rendered_[index] : VK_NULL_HANDLE};
     Submit(false, show ? &p : nullptr);
     present_value_[presents_ % (kFrames + 1)].store(value_);
+    NoteFrame(show, building_.size());
     if (show) {
         perf_swap = PerfClock::now();
         PresentImage(index);

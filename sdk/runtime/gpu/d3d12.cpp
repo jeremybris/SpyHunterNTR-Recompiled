@@ -399,6 +399,7 @@ private:
     void BuildPipelineKey(const State& s, const Assembled& a, uint64_t vh, uint64_t ph, PsoKey& k);
     ID3D12PipelineState* EnsurePipeline(const PsoKey& k, bool wait);
     void PostPipeline(const PsoKey& k, uint64_t hash);
+    bool WaitForPipeline(uint64_t hash);
     void TakeBuiltPipelines();
     ComPtr<ID3D12PipelineState> CreatePipeline(const PsoKey& k);
     void FillPipelineDesc(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps, D3D12_GRAPHICS_PIPELINE_STATE_DESC& d) const;
@@ -568,6 +569,8 @@ private:
     std::mutex built_lock_;
     std::vector<std::pair<uint64_t, ComPtr<ID3D12PipelineState>>> built_;  // under built_lock_
     std::atomic<bool> built_ready_{false};
+    std::condition_variable built_wake_;
+    std::chrono::steady_clock::duration build_wait_ = kBuildWait;  // left of this frame's
     bool unfinished_ = false;  // this frame skipped a draw
     std::chrono::steady_clock::time_point shown_t_{};  // the last frame shown
     std::unordered_map<uint64_t, uint32_t> samplers_;
@@ -1735,6 +1738,11 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, bool wait) {
     if (it != psos_.end()) return it->second.Get();
     if (app::Get().async_shaders && !wait && !cap_.file) {
         PostPipeline(k, h);
+        if (WaitForPipeline(h)) {
+            TakeBuiltPipelines();
+            return psos_[h].Get();
+        }
+        unfinished_ = true;
         return nullptr;
     }
     PerfScope perf_compile{g_perf.compile};
@@ -1743,14 +1751,25 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, bool wait) {
 }
 
 void D3D12Backend::PostPipeline(const PsoKey& k, uint64_t hash) {
-    unfinished_ = true;
     if (!building_.insert(hash).second) return;
     PostBuild([this, k, hash] {
         ComPtr<ID3D12PipelineState> pso = CreatePipeline(k);
         std::lock_guard lock(built_lock_);
         built_.emplace_back(hash, std::move(pso));
         built_ready_ = true;
+        built_wake_.notify_all();
     });
+}
+
+// local change (SpyHunter port): a new pipeline is waited for as long as the frame can spare; false when it cannot
+bool D3D12Backend::WaitForPipeline(uint64_t hash) {
+    auto start = std::chrono::steady_clock::now();
+    std::unique_lock lock(built_lock_);
+    bool done = built_wake_.wait_for(lock, build_wait_, [&] {
+        return std::any_of(built_.begin(), built_.end(), [&](const auto& b) { return b.first == hash; });
+    });
+    build_wait_ = std::max(build_wait_ - (std::chrono::steady_clock::now() - start), std::chrono::steady_clock::duration::zero());
+    return done;
 }
 
 void D3D12Backend::TakeBuiltPipelines() {
@@ -3106,6 +3125,7 @@ void D3D12Backend::Present(const Surface& front) {
     auto now = std::chrono::steady_clock::now();
     bool hold = unfinished_ && now - shown_t_ < kHoldMax;
     unfinished_ = false;
+    build_wait_ = kBuildWait;
     if (!hold) {
         bool vsync = app::Get().vsync;
         auto perf_swap = PerfClock::now();
@@ -3113,6 +3133,7 @@ void D3D12Backend::Present(const Surface& front) {
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;
     }
+    NoteFrame(!hold, building_.size());
 
     presents_++;
     presents_seen_.store(presents_);

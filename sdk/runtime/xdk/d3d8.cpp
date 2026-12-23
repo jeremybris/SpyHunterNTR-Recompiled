@@ -957,6 +957,7 @@ static uint32_t SwapFrame() {
     // the overlay covers the frame buffer while it is on
     if (g_backend) g_backend->Present(SurfaceOf(g_overlay_on ? g_overlay : g_buffers[1]));
     app::Pace(g_swap_blanks);
+    gpu::NoteTitleFrame();
     // like the XDK, the surfaces stay put and their memory rotates: titles keep back buffer pointers and copy its data
     uint32_t last = g_buffers[g_buffer_count - 1], data = R32(last + 4), lk = R32(last + 8);
     for (uint32_t i = g_buffer_count - 1; i > 0; i--) {

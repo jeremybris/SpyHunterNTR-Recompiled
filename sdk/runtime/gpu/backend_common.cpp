@@ -786,6 +786,69 @@ DrawnRect ReadDrawnRect(uint32_t src_rects, uint32_t dst_points, uint32_t i) {
 // a guest coordinate read as unsigned, times the host scale
 UINT ScaleUnsigned(int32_t v, float sc) { return UINT(uint32_t(v) * sc); }
 
+namespace {
+
+constexpr double kHitchMs = 60;  // at 30 frames a second, the next frame is one late
+constexpr double kPauseMs = 3000;  // longer is a pause, not a hitch
+constexpr int kHitchLines = 200;
+
+FILE* FrameTrace() {
+    static FILE* f = [] {
+        const char* path = std::getenv("XBE_FRAMES");
+        return path ? std::fopen(path, "w") : nullptr;
+    }();
+    return f;
+}
+
+double TraceMs() {
+    static const PerfClock::time_point start = PerfClock::now();
+    return PerfMs(start);
+}
+
+std::atomic<uint32_t> g_title_worst_us{0};  // the title's longest frame since the last one shown
+
+}  // namespace
+
+void NoteTitleFrame() {
+    static PerfClock::time_point last = PerfClock::now();
+    double ms = PerfMs(last);
+    last = PerfClock::now();
+    uint32_t us = uint32_t(std::min(ms, 1e6) * 1000);
+    if (us > g_title_worst_us) g_title_worst_us = us;
+    if (FILE* f = FrameTrace()) std::fprintf(f, "T,%.2f,%.2f\n", TraceMs(), ms);
+}
+
+void NoteFrame(bool shown, size_t building) {
+    static PerfClock::time_point last_shown = PerfClock::now();
+    static uint32_t held = 0;
+    static size_t most_building = 0;
+    static int lines = 0;
+    static Perf before;
+    if (FILE* f = FrameTrace()) {
+        const Perf& p = g_perf;
+        if (p.draws < before.draws) before = Perf{};
+        std::fprintf(f, "R,%.2f,%.2f,%d,%zu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%llu,%llu,%.2f,%llu\n", TraceMs(),
+                     PerfMs(last_shown), int(shown), building, p.draw - before.draw, p.bind - before.bind,
+                     p.compile - before.compile, p.swap - before.swap, p.sync - before.sync, p.wait - before.wait,
+                     (unsigned long long)(p.newtex - before.newtex), (unsigned long long)(p.texups - before.texups),
+                     double(p.texup_bytes - before.texup_bytes) / 1048576.0, (unsigned long long)(p.draws - before.draws));
+        before = p;
+    }
+    held += !shown;
+    most_building = std::max(most_building, building);
+    if (!shown) return;
+    double gap = PerfMs(last_shown);
+    double title = g_title_worst_us.exchange(0) / 1000.0;
+    if (gap >= kHitchMs && gap < kPauseMs && lines < kHitchLines) {
+        lines++;
+        if (held) LOGR("Hitch: %.0f ms, %u frames held back for %zu new effects", gap, held, most_building);
+        else LOGR("Hitch: %.0f ms, the game's own frame took %.0f ms", gap, title);
+    }
+    last_shown = PerfClock::now();
+    held = 0;
+    most_building = 0;
+}
+
 void LogPerf() {
     static PerfClock::time_point perf_start = PerfClock::now();
     static uint64_t perf_frames = 0;
