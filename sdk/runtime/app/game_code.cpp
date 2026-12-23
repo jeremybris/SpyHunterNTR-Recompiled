@@ -130,7 +130,7 @@ fs::path ConfigFor(const std::string& xbe, const std::vector<uint8_t>& data = {}
     std::error_code ec;
     for (auto& e : fs::directory_iterator(CompilerDir() / "config", ec)) {
         try {
-            toml::table t = toml::parse_file(e.path().string());
+            toml::table t = toml::parse_file(e.path().wstring());
             if (fs::path(t["xbe"]["path"].value_or(std::string())).filename() != xbe) continue;
             if (entry && t["xbe"]["entry"].value_or(int64_t(0)) == entry) return e.path();
             if (first.empty()) first = e.path();
@@ -149,12 +149,15 @@ std::vector<Image> Images() {
     return images;
 }
 
-fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
-fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + L".dll"); }
+// with the game's data moved (DataDir) the translated code and the DLL go there too: an update replaces the release's
+// own folders
+fs::path WorkDir(const Image& image) { return (DataMoved() ? CacheDir() : CompilerDir()) / "work" / image.exe; }
+fs::path BuildDir() { return DataMoved() ? DataDir() / "build" : ExeDir(); }
+fs::path CodeDll(const Image& image) { return BuildDir() / (image.exe + L".dll"); }
 // beside the DLL, so deleting the compiler folder keeps it
-fs::path StampFile(const Image& image) { return ExeDir() / (image.exe + L"_built.txt"); }
+fs::path StampFile(const Image& image) { return BuildDir() / (image.exe + L"_built.txt"); }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
-fs::path CompileLog() { return ExeDir() / "logs" / "compile.log"; }
+fs::path CompileLog() { return DataDir() / "logs" / "compile.log"; }
 
 // keeps the failed step for the message the player sees; false, to return
 bool RecordFailure(const std::wstring& what) {
@@ -233,7 +236,7 @@ struct Job {
 
 uint32_t PartitionCount(const Image& image) {
     try {
-        toml::table t = toml::parse_file(image.config.string());
+        toml::table t = toml::parse_file(image.config.wstring());
         return uint32_t(t["xbe"]["partitions"].value_or(int64_t(0)));
     } catch (const toml::parse_error&) {
         return 0;
@@ -344,8 +347,14 @@ bool Translate(std::vector<Target>& targets, Processes& run) {
         fs::path work = WorkDir(*target.image);
         fs::path xbe = work / target.image->xbe;
         std::ofstream(xbe, std::ios::binary).write(reinterpret_cast<const char*>(target.xbe.data()), target.xbe.size());
-        std::wstring command = Quote(CompilerDir() / "xbe_recomp.exe") + L" " + Quote(target.image->config);
-        command += L" " + Quote(xbe) + L" " + Quote(work) + L" --xdk " + Quote(CompilerDir() / "xdk");
+        // relative to the work folder it runs in, so the letters in the game's folder do not matter to it
+        auto from_work = [&](const fs::path& path) {
+            std::error_code ec;
+            fs::path relative = fs::relative(path, work, ec);
+            return Quote(relative.empty() ? path : relative);
+        };
+        std::wstring command = Quote(CompilerDir() / "xbe_recomp.exe") + L" " + from_work(target.image->config);
+        command += L" " + Quote(xbe.filename()) + L" . --xdk " + from_work(CompilerDir() / "xdk");
         HANDLE process = run.Start(command, work);
         if (!process) return RecordFailure(L"xbe_recomp.exe could not be started.");
         processes.push_back(process);
@@ -445,6 +454,13 @@ bool Link(const Target& target, Processes& run) {
 
 bool Build(std::vector<Target>& targets) {
     Processes run;
+    // a build cut short must not look finished: the old DLL and its stamp go first
+    std::error_code ec;
+    fs::create_directories(BuildDir(), ec);
+    for (const Target& target : targets) {
+        fs::remove(CodeDll(*target.image), ec);
+        fs::remove(StampFile(*target.image), ec);
+    }
     if (!Translate(targets, run)) return false;
     std::vector<Job> jobs;
     for (const Target& target : targets) AddJobs(*target.image, jobs);
@@ -471,7 +487,7 @@ std::wstring Blocker(const std::vector<Target>& targets) {
             return L"The game's folder cannot be written to. Move it somewhere you can write to, such as Documents.";
     }
     ULARGE_INTEGER free{};
-    if (GetDiskFreeSpaceExW(CompilerDir().c_str(), &free, nullptr, nullptr) && free.QuadPart < kDiskNeeded)
+    if (GetDiskFreeSpaceExW((DataMoved() ? DataDir() : CompilerDir()).c_str(), &free, nullptr, nullptr) && free.QuadPart < kDiskNeeded)
         return L"Preparing the game needs 1 GB of free space on the drive it is on.";
     return {};
 }
@@ -817,6 +833,56 @@ bool BuildWithWindow(std::vector<Target>& targets) {
 }
 
 }  // namespace
+
+bool PrepareGameCodeQuiet(const GameFiles& game) {
+    std::wstring mutex_name = std::wstring(kGame.name) + L"-GameCode";
+    HANDLE lock = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
+    WaitForSingleObject(lock, INFINITE);
+    std::vector<Image> images = Images();
+    std::vector<Target> stale = StaleTargets(game, images);
+    bool ok = true;
+    if (stale.empty()) {
+        Print(L"progress 1 Already built");
+    } else if (std::wstring blocker = Blocker(stale); !blocker.empty()) {
+        Print(blocker);
+        ok = false;
+    } else {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
+        std::atomic<bool> done{false};
+        std::thread worker([&] {
+            ok = Build(stale);
+            done = true;
+        });
+        std::wstring last;
+        int64_t printed = 0;
+        while (!done) {
+            // translating is the first few percent, linking the last
+            Stage stage = g_progress.stage;
+            float at = stage == Stage::Translating ? 0.02f : stage == Stage::Compiling ? 0.05f + 0.9f * Fraction() : 0.97f;
+            wchar_t number[16];
+            swprintf(number, std::size(number), L"%.2f", at);
+            std::wstring line = std::wstring(L"progress ") + number + L" " + StageText();
+            if (std::wstring left = TimeLeftText(); !left.empty()) line += L", " + left;
+            if (line != last || NowMs() - printed > 30000) {  // a line now and then, so it is not taken as stuck
+                Print(line);
+                last = line;
+                printed = NowMs();
+            }
+            Sleep(250);
+        }
+        worker.join();
+        SetThreadExecutionState(ES_CONTINUOUS);
+        if (ok) {
+            Print(L"progress 1 The game is ready");
+        } else {
+            if (std::wstring tail = CompileLogTail(); !tail.empty()) Print(tail);
+            Print(L"Preparing the game failed. " + g_failure);  // the reason last
+        }
+    }
+    ReleaseMutex(lock);
+    CloseHandle(lock);
+    return ok;
+}
 
 bool PrepareGameCode(const GameFiles& game) {
     // one build at a time: a second copy of the game started meanwhile waits for it, then finds the DLL current

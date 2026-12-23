@@ -71,6 +71,20 @@ bool Widescreen();
 float FrameAspect();
 
 std::filesystem::path ExeDir();
+// local change (SpyHunter port): launcher support. Without --game, --data, --prepare and RECOMPLAUNCHER_DATA everything
+// is where and as it was.
+// The command line: the value of "--name <value>" or "--name=<value>" (empty without), and whether "--name" is there.
+std::wstring Arg(const wchar_t* name);
+bool Flag(const wchar_t* name);
+std::filesystem::path ArgPath(const std::wstring& given);  // absolute, in a form the runtime's char paths can hold
+// Where the game writes its settings, saves, logs and built code: the folder of --data <folder>, or of
+// RECOMPLAUNCHER_DATA when a launcher keeps the game's data, else the executable's folder. CacheDir is for what can
+// be made again (shaders, the translated code): DataDir()/cache when the data was moved, else the executable's folder.
+std::filesystem::path DataDir();
+bool DataMoved();
+std::filesystem::path CacheDir();
+// a line for whoever started the game with its output piped (a launcher's setup step), in UTF-8
+void Print(const std::wstring& line);
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
 struct GameFiles {
@@ -82,6 +96,8 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
 bool PrepareGameCode(const GameFiles& game);
+// the same with no window, for --prepare: prints "progress <0 to 1> <text>" lines and, last, why it failed
+bool PrepareGameCodeQuiet(const GameFiles& game);
 int Instance();  // --instance N on the command line, 0 without: a second copy on this PC for system link tests
 void* Window();  // HWND
 void RefreshCursor();  // any thread: hides or shows the mouse cursor now, not at its next move

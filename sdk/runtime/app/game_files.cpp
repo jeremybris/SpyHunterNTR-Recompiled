@@ -55,6 +55,14 @@ bool ReadHostFile(const fs::path& path, std::vector<uint8_t>& out) {
     return true;
 }
 
+// what is wrong with the copy: a launcher's setup step prints it and asks for another, and a launcher that starts the
+// game shows its own message for the exit code; else the game shows it
+bool Refuse(const std::wstring& text) {
+    if (Flag(L"--prepare")) Print(L"wrong-input game " + text);
+    else if (!_wgetenv(L"RECOMPLAUNCHER")) MessageBoxW(nullptr, text.c_str(), kGame.short_title, MB_ICONERROR);
+    return false;
+}
+
 }  // namespace
 
 std::string Sha1(const std::vector<uint8_t>& data) {
@@ -72,10 +80,14 @@ std::string Sha1(const std::vector<uint8_t>& data) {
 }
 
 bool FindGame(GameFiles& game) {
-    fs::path assets = FindAssets();
     std::vector<fs::path> isos;
     std::error_code ec;
-    if (!assets.empty())
+    // --game <path> names the copy, a disc image or the folder of its files, instead of the assets folder
+    fs::path given = ArgPath(Arg(L"--game"));
+    bool image = !given.empty() && fs::is_regular_file(given, ec);
+    fs::path assets = given.empty() ? FindAssets() : image ? given.parent_path() : given;
+    if (image) isos.push_back(given);
+    else if (!assets.empty())
         for (auto& e : fs::directory_iterator(assets, ec)) {
             std::wstring ext = e.path().extension().wstring();
             std::transform(ext.begin(), ext.end(), ext.begin(), [](wchar_t c) { return wchar_t(std::towlower(c)); });
@@ -105,7 +117,7 @@ bool FindGame(GameFiles& game) {
     };
 
     std::vector<uint8_t> xbe;
-    if (!assets.empty() && ReadHostFile(assets / IMAGE_XBE, xbe) && consider(assets, std::move(xbe), nullptr)) return true;
+    if (!image && !assets.empty() && ReadHostFile(assets / IMAGE_XBE, xbe) && consider(assets, std::move(xbe), nullptr)) return true;
     for (const fs::path& iso : isos) {
         auto disc = std::make_unique<kernel::Disc>();
         std::string error;
@@ -121,9 +133,13 @@ bool FindGame(GameFiles& game) {
     }
 
     if (other_name.empty()) {
-        MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);
-        return false;
+        if (given.empty()) return Refuse(kGame.missing);
+        std::string xbe_name = IMAGE_XBE;
+        return Refuse(L"No " + std::wstring(xbe_name.begin(), xbe_name.end()) + L" was found in " + given.filename().wstring() +
+                      L". Pick the game's Xbox disc image (.iso), or the folder of its files.");
     }
+    if (!given.empty() || Flag(L"--prepare"))
+        return Refuse(other_name.filename().wstring() + L" is another game or another release. This port needs the USA release.");
     std::wstring text = other_name.filename().wstring() +
                         L" is a different release of the game than this build was made from, and will most likely "
                         L"crash.\n\nStart it anyway?";

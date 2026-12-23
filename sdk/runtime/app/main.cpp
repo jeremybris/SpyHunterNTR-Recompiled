@@ -54,7 +54,7 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
         }
         kernel::LogGuestStack(*t->ctx, 256);
     }
-    auto dir = ExeDir() / "CrashDumps";
+    auto dir = DataDir() / "CrashDumps";
     CreateDirectoryW(dir.c_str(), nullptr);
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -224,6 +224,71 @@ std::filesystem::path ExeDir() {
     return std::filesystem::path(p).parent_path();
 }
 
+std::wstring Arg(const wchar_t* name) {
+    size_t n = std::wcslen(name);
+    for (int i = 1; i < __argc; i++) {
+        const wchar_t* a = __wargv[i];
+        if (std::wcsncmp(a, name, n) != 0) continue;
+        if (a[n] == L'=') return a + n + 1;
+        if (!a[n] && i + 1 < __argc) return __wargv[i + 1];
+    }
+    return {};
+}
+
+bool Flag(const wchar_t* name) {
+    for (int i = 1; i < __argc; i++)
+        if (!std::wcscmp(__wargv[i], name)) return true;
+    return false;
+}
+
+// letters outside the system's code page: the short (8.3) name stands in for the folder's own
+std::filesystem::path ArgPath(const std::wstring& given) {
+    if (given.empty()) return {};
+    std::error_code ec;
+    std::wstring path = std::filesystem::absolute(given, ec).wstring();
+    BOOL lost = FALSE;
+    WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, path.c_str(), -1, nullptr, 0, nullptr, &lost);
+    if (lost) {
+        std::wstring name(32768, L'\0');
+        name.resize(GetShortPathNameW(path.c_str(), name.data(), DWORD(name.size())));
+        if (!name.empty()) path = name;
+    }
+    return path;
+}
+
+namespace {
+
+// empty when the game writes beside the executable
+const std::filesystem::path& MovedData() {
+    static const std::filesystem::path dir = [] {
+        std::filesystem::path p = Arg(L"--data");
+        if (p.empty())
+            if (const wchar_t* env = _wgetenv(L"RECOMPLAUNCHER_DATA"); env && *env) p = env;
+        if (p.empty()) return p;
+        std::error_code ec;
+        std::filesystem::create_directories(p, ec);
+        return ArgPath(p);
+    }();
+    return dir;
+}
+
+}  // namespace
+
+bool DataMoved() { return !MovedData().empty(); }
+std::filesystem::path DataDir() { return DataMoved() ? MovedData() : ExeDir(); }
+std::filesystem::path CacheDir() { return DataMoved() ? MovedData() / "cache" : ExeDir(); }
+
+void Print(const std::wstring& line) {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!out || out == INVALID_HANDLE_VALUE) return;
+    int n = WideCharToMultiByte(CP_UTF8, 0, line.data(), int(line.size()), nullptr, 0, nullptr, nullptr);
+    std::string text(size_t(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, line.data(), int(line.size()), text.data(), n, nullptr, nullptr);
+    text += "\n";
+    DWORD written;
+    WriteFile(out, text.data(), DWORD(text.size()), &written, nullptr);
+}
+
 int Instance() {
     static const int n = [] {
         const wchar_t* p = std::wcsstr(GetCommandLineW(), L"--instance");
@@ -324,20 +389,25 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    bool prepare = app::Flag(L"--prepare");
+    // the log goes to its file alone: a launcher reads what the setup step prints, as UTF-8
+    if (prepare) std::freopen("NUL", "w", stderr);
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     std::filesystem::path capture = DroppedCapture();
-    logx::Init((app::ExeDir() / "logs").string(), log, relaunched || !capture.empty());
+    logx::Init((app::DataDir() / "logs").string(), log, relaunched || !capture.empty());
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else if (capture.empty()) app::LogSystem();
 
     app::GameFiles game;
-    if (!app::FindGame(game)) return 1;
+    // 2 tells a launcher that named the copy it was the wrong one
+    if (!app::FindGame(game)) return prepare || app::Arg(L"--game").empty() ? 1 : 2;
     if (!capture.empty()) return MixDropped(capture, game);
+    if (prepare) return app::PrepareGameCodeQuiet(game) ? 0 : 1;
     if (!app::PrepareGameCode(game)) return 1;
 
     bool splash = app::OpenSplash(), handover = app::StartHandover();
@@ -374,7 +444,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
-    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / hdd).string())) {
+    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::DataDir() / hdd).string())) {
         MessageBoxW(app::g_hwnd, L"The game failed to start, see the log in the logs folder.", app::kGame.short_title,
                     MB_ICONERROR);
         return 1;
