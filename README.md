@@ -8,6 +8,8 @@ your own copy.
 State: the menus, movies, saves and the first mission run, with sound, at the game's own 30 frames a second. Finishing the
 first mission and the missions after it are untested. There is no ready-made download, see Build.
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 ## Play
 
 Run `out\build\release\SpyHunterNTR.exe`. The game's files are read from `assets`. F10 opens the settings (display mode,
@@ -41,6 +43,18 @@ An Xbox, PlayStation or Switch controller works as on the console. The keyboard 
 | E / R | B / Y | Tire spikes / - |
 | Enter / Backspace | START / BACK | |
 | I J K L, arrows | Right stick, D-pad | |
+
+### RecompLauncher and other launchers
+
+`recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how to set the game up from your copy, build its
+code, show these settings and back up the saves. Started by the launcher, the game keeps everything it writes in the
+launcher's data folder instead of beside the exe. The same works by hand:
+
+- `--game <path>`: the disc image (.iso) or the folder of its files, instead of the `assets` folder
+- `--data <folder>`: where settings, saves, logs, caches and the built code go, instead of beside the exe
+- `--prepare`: builds the game's code with no window, printing its progress, and exits
+
+`release.bat v1.0.0` packs a release zip with that file in it.
 
 ## Build
 
