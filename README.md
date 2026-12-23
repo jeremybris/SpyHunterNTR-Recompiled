@@ -6,14 +6,20 @@ An unofficial Windows build of the original Xbox game (USA, title 4D570037), mad
 your own copy.
 
 State: the menus, movies, saves and the first mission run, with sound, at the game's own 30 frames a second. Finishing the
-first mission and the missions after it are untested. There is no ready-made download, see Build.
+first mission and the missions after it are untested.
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 ## Play
 
-Run `out\build\release\SpyHunterNTR.exe`. The game's files are read from `assets`. F10 opens the settings (display mode,
-render resolution, MSAA, anisotropic filtering, renderer, sound). Saves are in `out\build\release\hdd`.
+1. Download `SpyHunterNTR-<version>-Windows-x64.zip` from the
+   [releases](https://github.com/jeremybris/SpyHunterNTR-Recompiled/releases) and extract all of it to a folder you can write to.
+2. Put your own copy of the USA Xbox game in the `assets` folder beside the exe: its disc image (.iso), or its extracted files.
+3. Run `SpyHunterNTR.exe`. The first start builds the game's code for your PC, which takes a few minutes and happens once.
+
+F10 opens the settings (display mode,
+render resolution, MSAA, anisotropic filtering, renderer, sound). Saves are in
+`hdd` beside the exe.
 
 The same settings are in the game: Options, then Recomp, from the main menu or the pause menu. Left and right change a
 row, at once, and the choice is kept. "Widescreen" switches between the game's own 16:9 mode and 4:3; the menus and most
@@ -29,7 +35,7 @@ The game starts in borderless fullscreen. The mouse cursor is hidden in both ful
 menu, as on the console.
 
 The logo video at start-up is skipped. To see it, turn off "Skip intro video" on F10, or set `skip_intro = false` in
-`out\build\release\settings.toml`.
+`settings.toml` beside the exe.
 
 An Xbox, PlayStation or Switch controller works as on the console. The keyboard is always controller 1 too:
 
@@ -65,7 +71,7 @@ Needs Visual Studio 2022 with C++, Clang and CMake, or LLVM. Get the source, ext
     python tools\xiso.py extract "<your image>.iso" assets
     tools\build.bat
 
-`tools\build.bat -j 8` limits the jobs. The first build takes several minutes, a change to `config\game.toml` about one.
+The game is then `out\build\release\SpyHunterNTR.exe`, which reads it from `assets`. `tools\build.bat -j 8` limits the jobs. The first build takes several minutes, a change to `config\game.toml` about one.
 
 ## What this game needed
 
