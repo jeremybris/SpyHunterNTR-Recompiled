@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SpyHunter: Nowhere to Run
+Comment=Native port of the Xbox game, from your own copy
+Exec=SpyHunterNTR
+Icon=SpyHunterNTR
+Categories=Game;
+Terminal=false

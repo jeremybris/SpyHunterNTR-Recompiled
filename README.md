@@ -13,13 +13,17 @@ X11, through the first mission: a real graphics card, Wayland, a controller and 
 
 ## Play
 
-1. Download `SpyHunterNTR-<version>-Windows-x64.zip` or `SpyHunterNTR-<version>-Linux-x64.tar.xz` from the
-   [releases](https://github.com/jeremybris/SpyHunterNTR-Recompiled/releases) and extract all of it to a folder you can write to.
+1. Download `SpyHunterNTR-<version>-Windows-x64.zip` or, for Linux, `SpyHunterNTR-<version>-Linux-x64.AppImage` or `.tar.xz` from the
+   [releases](https://github.com/jeremybris/SpyHunterNTR-Recompiled/releases). Extract all of a zip or tar.xz to a folder you can write to.
 2. Put your own copy of the USA Xbox game in the `assets` folder beside the exe: its disc image (.iso), or its extracted files.
 3. Run `SpyHunterNTR.exe`, or `./SpyHunterNTR` on Linux. The first start builds the game's code for your PC, which takes a few minutes and happens once.
 
 On Linux the game needs a 64-bit system with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, SteamOS 3) and a graphics driver
 with Vulkan 1.3. The compiler for the first start is in the download. HDR output and the DirectX renderers are Windows only.
+
+The AppImage is the same game in one file. Allow it to run (`chmod +x`), make a folder named `assets` beside it for your
+copy of the game, and start it. It keeps its settings, saves, logs and built code in `~/.local/share/SpyHunterNTR`
+(or `$XDG_DATA_HOME/SpyHunterNTR`), unless `--data` names another folder.
 
 F10 opens the settings (display mode,
 render resolution, MSAA, anisotropic filtering, renderer, sound). Saves are in
@@ -65,6 +69,7 @@ launcher's data folder instead of beside the exe. The same works by hand:
 - `--prepare`: builds the game's code with no window, printing its progress, and exits
 
 `release.bat v1.0.0` packs a release zip with that file in it, `./release.sh v1.0.0 --llvm /usr/lib/llvm-15` the Linux archive.
+`./appimage.sh SpyHunterNTR-v1.0.0-Linux-x64.tar.xz --runtime <file>` makes the AppImage from that archive.
 
 ## Build
 
@@ -110,7 +115,8 @@ The game is then `out/build/linux-release/SpyHunterNTR`.
 ## Credits
 
 [Xbox XBE Recomp](https://github.com/TGP482/XboxXBERecomp) by TGP482, in `sdk` under its MIT licence (`sdk/LICENSE`); the
-libraries it uses are listed in `sdk/THIRD_PARTY.txt`.
+libraries it uses are listed in `sdk/THIRD_PARTY.txt`. The AppImage starts with the
+[AppImage runtime](https://github.com/AppImage/type2-runtime).
 
 This project is not affiliated with or endorsed by the game's developers or publishers. SpyHunter is a trademark of its
 owner.

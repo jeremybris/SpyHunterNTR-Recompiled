@@ -4,6 +4,7 @@
 *.zip
 *.tar.gz
 *.tar.xz
+*.AppImage
 *.so
 *.pdb
 *.exe

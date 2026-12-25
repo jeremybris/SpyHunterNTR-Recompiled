@@ -19,12 +19,12 @@
     }
   ],
   "start": {
-    "program": ["SpyHunterNTR.exe", "SpyHunterNTR"],
+    "program": ["SpyHunterNTR.exe", "SpyHunterNTR-Linux-x64.AppImage", "SpyHunterNTR"],
     "args": ["--game={input:game}"],
     "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" }
   },
   "prepare": {
-    "program": ["SpyHunterNTR.exe", "SpyHunterNTR"],
+    "program": ["SpyHunterNTR.exe", "SpyHunterNTR-Linux-x64.AppImage", "SpyHunterNTR"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Building the game's code for this PC",
     "done": ["{data}/build/SpyHunterNTR_built.txt"]
