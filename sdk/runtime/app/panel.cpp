@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -18,6 +19,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
 
 #include "app/app.h"
 #include "audio/audio.h"
@@ -196,7 +198,11 @@ std::string MonitorText(const Monitor& m) {
 }
 
 // smallest first so Left steps down
-std::vector<Mode> ReadModes(const std::wstring& monitor) {
+#ifndef _WIN32
+std::vector<Mode> ReadModes(const std::string& monitor) { return DisplayModes(monitor); }
+#else
+std::vector<Mode> ReadModes(const std::string& device) {
+    std::wstring monitor(device.begin(), device.end());
     std::vector<Mode> modes;
     DEVMODEW dm{};
     dm.dmSize = sizeof(dm);
@@ -211,11 +217,12 @@ std::vector<Mode> ReadModes(const std::wstring& monitor) {
     });
     return modes;
 }
+#endif
 
 const std::vector<Mode>& Modes(const std::string& monitor) {
     static std::map<std::string, std::vector<Mode>> cache;
     auto [it, fresh] = cache.try_emplace(monitor);
-    if (fresh) it->second = ReadModes(std::wstring(monitor.begin(), monitor.end()));
+    if (fresh) it->second = ReadModes(monitor);
     return it->second;
 }
 
@@ -345,7 +352,13 @@ std::string RenderText(const Settings& s) {
 }
 
 std::string Text(RowId id, Settings& s) {
-    if (id == RowId::HdrOutput && !gpu::HdrOn()) return "OFF IN WINDOWS";
+    if (id == RowId::HdrOutput && !gpu::HdrOn()) {
+#ifdef _WIN32
+        return "OFF IN WINDOWS";
+#else
+        return "WINDOWS ONLY";
+#endif
+    }
     if (bool* flag = ToggleFlag(s, id)) return *flag ? "ON" : "OFF";
     switch (id) {
         case RowId::RenderResolution: return RenderText(s);
@@ -731,9 +744,11 @@ void Toggle() {
 
 void Draw(double) {
     ImGuiIO& io = ImGui::GetIO();
-    // the cursor is ImGui's only over the panel
+#ifdef _WIN32
+    // the cursor is ImGui's only over the panel. On Linux it is left to the window thread: this is the renderer's
     if (IsOpen()) io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
     else io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+#endif
     static bool was_open = false;
     if (IsOpen() != was_open) RefreshCursor();
     was_open = IsOpen();
@@ -743,6 +758,9 @@ void Draw(double) {
     DrawPanel();
 }
 
+#ifndef _WIN32
+bool Message(void*, uint32_t, uintptr_t, intptr_t, intptr_t*) { return false; }  // the keys come from app/linux.cpp
+#else
 // F10 is a system key, so Windows' menu key handling is kept away from it
 bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     if (msg == WM_SYSKEYUP && wp == VK_F10) {
@@ -755,6 +773,7 @@ bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     *result = 0;
     return true;
 }
+#endif
 
 void Pad(int, input::Pad& pad) {
     if (IsOpen()) pad = input::Pad{.connected = pad.connected};

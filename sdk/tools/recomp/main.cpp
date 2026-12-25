@@ -57,7 +57,11 @@ static bool ParseExit(const toml::node* n, Hook::Exit& e) {
 static bool LoadConfig(const fs::path& path, Config& cfg, const fs::path& xdk_dir) {
     toml::table t;
     try {
+#ifdef _WIN32
         t = toml::parse_file(path.wstring());
+#else
+        t = toml::parse_file(path.string());
+#endif
     } catch (const toml::parse_error& e) {
         std::fprintf(stderr, "%s: %s\n", path.string().c_str(), std::string(e.description()).c_str());
         return false;

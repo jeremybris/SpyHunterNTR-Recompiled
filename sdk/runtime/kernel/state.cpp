@@ -4,6 +4,9 @@
 #include <filesystem>
 #include <fstream>
 #include <system_error>
+#ifndef _WIN32
+#include <windows.h>  // _wfopen
+#endif
 
 #include "kernel/kernel.h"
 

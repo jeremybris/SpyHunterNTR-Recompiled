@@ -63,7 +63,7 @@ struct Monitor {
     bool primary;
 };
 std::vector<Monitor> Monitors();               // the connected ones in number order, never empty
-void* FindMonitor(const std::string& device);  // HMONITOR, the primary for empty or an unplugged one
+void* FindMonitor(const std::string& device);  // HMONITOR (Linux: the display's number), the primary for empty or an unplugged one
 float RenderScale(uint32_t guest_height);
 // the output is 3:2 or wider: the console reports a widescreen TV and the frame is shown 16:9, else 4:3 as on a 4:3 TV
 bool Widescreen();
@@ -98,8 +98,23 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 bool PrepareGameCode(const GameFiles& game);
 // the same with no window, for --prepare: prints "progress <0 to 1> <text>" lines and, last, why it failed
 bool PrepareGameCodeQuiet(const GameFiles& game);
+// a message the player must see: a box; and a warning answered Yes or No to, No the default
+void Tell(const wchar_t* text);
+bool Ask(const wchar_t* text);
+#ifndef _WIN32
+// Linux: the window is SDL's (app/linux.cpp), which the Vulkan renderer reaches through these
+std::vector<const char*> VulkanInstanceExtensions();
+bool CreateVulkanSurface(void* instance, void* surface_out);  // VkInstance, VkSurfaceKHR*
+Mode WindowPixels();                                          // the window's drawable size, 0 x 0 while minimized
+void UiNewFrame();                                            // ImGui's platform frame
+std::vector<std::string> Arguments();                         // the command line after the program
+std::vector<Mode> DisplayModes(const std::string& monitor);   // the modes of a Monitor::device
+bool KeyHeld(int vk);     // a key by its Windows code, held while the window has the focus
+bool WindowInFront();     // the window has the focus, or never had it yet
+#endif
 int Instance();  // --instance N on the command line, 0 without: a second copy on this PC for system link tests
-void* Window();  // HWND
+void* Window();  // HWND; SDL_Window* on Linux
+void Quit();     // any thread: closes the game window, which ends the game
 void RefreshCursor();  // any thread: hides or shows the mouse cursor now, not at its next move
 // boot splash: GameInfo::splash .bmp or .png beside the exe, up before the game window
 bool OpenSplash();        // window thread, at launch; false without one, and the game window opens at once

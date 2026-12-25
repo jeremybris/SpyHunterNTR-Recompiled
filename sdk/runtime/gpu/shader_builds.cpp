@@ -149,6 +149,10 @@ bool ShaderBuilds::Wait(uint64_t a, uint64_t b, std::chrono::steady_clock::durat
 
 ComPtr<ID3DBlob> ShaderBuilds::CompileDxbc(const std::string& src, const std::string& entry,
                                            const std::string& profile, std::string& errors) {
+#ifndef _WIN32
+    errors = "no Direct3D on this system";  // the one renderer here compiles to SPIR-V
+    return nullptr;
+#else
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> err;
     HRESULT hr = D3DCompile(src.data(), src.size(), nullptr, nullptr, nullptr, entry.c_str(), profile.c_str(),
@@ -156,6 +160,7 @@ ComPtr<ID3DBlob> ShaderBuilds::CompileDxbc(const std::string& src, const std::st
     if (SUCCEEDED(hr)) return code;
     if (err) errors = static_cast<const char*>(err->GetBufferPointer());
     return nullptr;
+#endif
 }
 
 uint64_t ShaderBuilds::Register(std::string src, const char* entry, const char* profile) {

@@ -6,6 +6,9 @@
 #include <cstring>
 #include <system_error>
 #include <utility>
+#ifndef _WIN32
+#include <windows.h>  // _wfopen
+#endif
 
 #include "audio/audio.h"
 #include "core/log.h"

@@ -19,18 +19,19 @@
     }
   ],
   "start": {
-    "program": ["SpyHunterNTR.exe"],
+    "program": ["SpyHunterNTR.exe", "SpyHunterNTR"],
     "args": ["--game={input:game}"],
     "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" }
   },
   "prepare": {
-    "program": ["SpyHunterNTR.exe"],
+    "program": ["SpyHunterNTR.exe", "SpyHunterNTR"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Building the game's code for this PC",
     "done": ["{data}/build/SpyHunterNTR_built.txt"]
   },
   "system": {
-    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } }
+    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } },
+    "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.3" } }
   },
   "config": [
     {
@@ -122,7 +123,7 @@
     },
     {
       "id": "hdr", "label": "HDR Output", "group": "HDR",
-      "help": "Used when HDR is turned on in Windows for the display.",
+      "help": "Windows only. Used when HDR is turned on in Windows for the display.",
       "choices": [
         { "label": "On", "set": { "hdr_output": "true" } },
         { "label": "Off", "set": { "hdr_output": "false" } }
@@ -203,7 +204,7 @@
     },
     {
       "id": "renderer", "label": "Renderer", "group": "Advanced",
-      "help": "What draws the picture. One that fails to start gives way to another. Automatic is DirectX 12 where it runs, and Vulkan on Linux.",
+      "help": "What draws the picture. One that fails to start gives way to another. Automatic is DirectX 12 where it runs. Linux always uses Vulkan.",
       "choices": [
         { "label": "Automatic", "set": { "renderer": "''" } },
         { "label": "DirectX 12", "set": { "renderer": "'d3d12'" } },

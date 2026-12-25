@@ -1,21 +1,25 @@
 # SpyHunter: Nowhere to Run (Xbox), native PC port
 
-An unofficial Windows build of the original Xbox game (USA, title 4D570037), made by static recompilation with
+An unofficial Windows and Linux build of the original Xbox game (USA, title 4D570037), made by static recompilation with
 [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp). The game's own x86 code is translated to C++ and built as
 64-bit code; the Xbox kernel, Direct3D 8 and DirectSound are implemented natively. No game data is included: you need
 your own copy.
 
 State: the menus, movies, saves and the first mission run, with sound, at the game's own 30 frames a second. Finishing the
-first mission and the missions after it are untested.
+first mission and the missions after it are untested. The Linux build has only been run on a software Vulkan driver under
+X11, through the first mission: a real graphics card, Wayland, a controller and the Steam Deck are untested.
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 ## Play
 
-1. Download `SpyHunterNTR-<version>-Windows-x64.zip` from the
+1. Download `SpyHunterNTR-<version>-Windows-x64.zip` or `SpyHunterNTR-<version>-Linux-x64.tar.xz` from the
    [releases](https://github.com/jeremybris/SpyHunterNTR-Recompiled/releases) and extract all of it to a folder you can write to.
 2. Put your own copy of the USA Xbox game in the `assets` folder beside the exe: its disc image (.iso), or its extracted files.
-3. Run `SpyHunterNTR.exe`. The first start builds the game's code for your PC, which takes a few minutes and happens once.
+3. Run `SpyHunterNTR.exe`, or `./SpyHunterNTR` on Linux. The first start builds the game's code for your PC, which takes a few minutes and happens once.
+
+On Linux the game needs a 64-bit system with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, SteamOS 3) and a graphics driver
+with Vulkan 1.3. The compiler for the first start is in the download. HDR output and the DirectX renderers are Windows only.
 
 F10 opens the settings (display mode,
 render resolution, MSAA, anisotropic filtering, renderer, sound). Saves are in
@@ -60,7 +64,7 @@ launcher's data folder instead of beside the exe. The same works by hand:
 - `--data <folder>`: where settings, saves, logs, caches and the built code go, instead of beside the exe
 - `--prepare`: builds the game's code with no window, printing its progress, and exits
 
-`release.bat v1.0.0` packs a release zip with that file in it.
+`release.bat v1.0.0` packs a release zip with that file in it, `./release.sh v1.0.0 --llvm /usr/lib/llvm-15` the Linux archive.
 
 ## Build
 
@@ -72,6 +76,13 @@ Needs Visual Studio 2022 with C++, Clang and CMake, or LLVM. Get the source, ext
     tools\build.bat
 
 The game is then `out\build\release\SpyHunterNTR.exe`, which reads it from `assets`. `tools\build.bat -j 8` limits the jobs. The first build takes several minutes, a change to `config\game.toml` about one.
+
+On Linux, with clang, lld, cmake, ninja, git and the packages named at the top of `build.sh`:
+
+    python3 tools/xiso.py extract "<your image>.iso" assets
+    ./build.sh
+
+The game is then `out/build/linux-release/SpyHunterNTR`.
 
 ## What this game needed
 
@@ -86,6 +97,8 @@ The game is then `out\build\release\SpyHunterNTR.exe`, which reads it from `asse
   measures what the window sends to the display.
 - `sdk/runtime/gpu/shader_builds.cpp`: compiled shaders are kept in `shadercache`, so an effect is compiled once and not at
   every start. A gap between two frames over 60 ms is a "Hitch" line in `logs\spyhunterntr.log`, with its cause.
+- `sdk/runtime/app/linux.cpp`, `sdk/runtime/app/game_code_posix.cpp`, `sdk/runtime/audio/sdl_audio.cpp` and
+  `sdk/runtime/compat/linux`: the Linux window, setup step, sound and stand-ins for the Windows headers.
 - `sdk` is the upstream commit named in `sdk/UPSTREAM_COMMIT` plus the local changes of the MX Unleashed port, marked "local change".
 
 ## Test tools

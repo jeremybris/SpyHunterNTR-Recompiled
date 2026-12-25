@@ -15,11 +15,6 @@
 #include <string>
 #include <vector>
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
 #include "app/app.h"
 #include "app/panel.h"
 #include "xdk/hle.h"
@@ -238,7 +233,7 @@ X86_FUNC(sub_001C98A0) {
         std::memset(kernel::HostPtr(kInputEvents), 0, kInputEventsSize);
         if (answer == 1) {
             LOGR("recomp: quit to desktop");
-            PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
+            app::Quit();
         }
     }
     ctx = before;

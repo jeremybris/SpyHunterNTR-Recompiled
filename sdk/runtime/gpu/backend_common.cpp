@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <cwchar>
 #include <unordered_map>
 #include <vector>
@@ -1059,16 +1060,25 @@ void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t
     fclose(f);
 }
 
+#ifdef _WIN32
 app::Renderer Renderer(app::Renderer setting) { return setting; }
+#else
+app::Renderer Renderer(app::Renderer) { return app::Renderer::Vulkan; }  // Linux has the one
+#endif
 
 std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
     switch (Renderer(setting)) {
+#ifdef _WIN32
         case app::Renderer::D3D11: return CreateD3D11Backend();
         case app::Renderer::Vulkan: return CreateVulkanBackend();
         default: return CreateBackend();
+#else
+        default: return CreateVulkanBackend();
+#endif
     }
 }
 
+#ifdef _WIN32
 bool D3D12Supported() {
     Microsoft::WRL::ComPtr<IDXGIFactory6> f6;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
@@ -1130,6 +1140,9 @@ float SdrWhiteNits(HMONITOR mon) {
     }
     return kDefaultPaperNits;
 }
+#else
+bool D3D12Supported() { return false; }
+#endif
 
 // SDR shown on an HDR display keeps Windows' white: the settings are HDR OUTPUT's
 HdrDisplay WithSettings(HdrDisplay d) {
@@ -1141,6 +1154,10 @@ HdrDisplay WithSettings(HdrDisplay d) {
     return d;
 }
 
+#ifndef _WIN32
+// Linux: the frame goes out as SDR
+const HdrDisplay& HdrWatch::Update() { return used_ = WithSettings(display_); }
+#else
 const HdrDisplay& HdrWatch::Update() {
     HMONITOR mon = MonitorFromWindow(static_cast<HWND>(app::Window()), MONITOR_DEFAULTTONEAREST);
     if (factory_ && mon == mon_ && factory_->IsCurrent()) return used_ = WithSettings(display_);
@@ -1162,6 +1179,7 @@ const HdrDisplay& HdrWatch::Update() {
          display_.paper);
     return used_ = WithSettings(display_);
 }
+#endif
 
 bool HdrOn() { return g_hdr_on; }
 float HdrDisplayPaper() { return g_hdr_paper; }
